@@ -217,12 +217,18 @@ def adopt_page_text(page, input_file, h, size, norm=None, language=None, *,
             remove_lines(page, {id(lines[i]) for i in ruby})
     order_vertical_page(page, list(iter_lines(page)))
     lines = [line for line in iter_lines(page) if line_quad(line) is not None]
+    spaces = language not in _NO_SPACES
     changed = 0
-    for line, share in zip(lines, rd.split_by_alignment([ln.text for ln in lines], text,
-                                                     drop_ruby=_ruby_wanted(h, language))):
+    for line, share in zip(lines, rd.split_by_alignment(
+            [ln.text for ln in lines], text, drop_ruby=_ruby_wanted(h, language),
+            spaces=spaces)):
         if norm is not None and share:
             share = norm(share)
-        mine = ''.join(line.text.split())
+        # A word broken across lines: the page model often joins it, and its
+        # hyphen then lines up with nothing
+        if spaces and share and line.text.rstrip().endswith('-') and share[-1].isalpha():
+            share += '-'
+        mine = ' '.join(line.text.split()) if spaces else ''.join(line.text.split())
         if not share or share == mine:
             continue
         if SequenceMatcher(None, mine, share, autojunk=False).ratio() < min_similarity:
@@ -319,6 +325,10 @@ def _drop_ruby_from_tree(page: OcrElement) -> None:
     lines = list(iter_lines(page))
     ruby = rd.furigana([line_box(line) for line in lines])
     remove_lines(page, {id(lines[i]) for i in ruby})
+
+
+#: Languages written without spaces between words
+_NO_SPACES = ('jpn', 'jpn_vert', 'chi_sim', 'chi_tra', 'tha')
 
 
 def _ruby_wanted(h: HybridOptions, language: str | None) -> bool:

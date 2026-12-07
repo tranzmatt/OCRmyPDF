@@ -151,3 +151,55 @@ def test_offer_engine_extends_choices():
     assert parser.parse_args(['--ocr-engine', 'hybrid']).ocr_engine == 'hybrid'
     action = next(a for a in parser._actions if a.dest == 'ocr_engine')
     assert list(action.choices).count('hybrid') == 1
+
+
+def test_split_by_alignment_keeps_english_spaces():
+    from ocrmypdf_hybrid.readings import split_by_alignment
+
+    # RapidOCR's lines, misread; the page model's text, with its own line breaks
+    lines = ['CLEANUP: After an incldent, AD', 'Police, Normal Pol1ce, and para-', 'medics arrive.']
+    page = 'CLEANUP: After an incident, AD Police,\nNormal Police, and para-\nmedics arrive.'
+    assert split_by_alignment(lines, page, spaces=True) == [
+        'CLEANUP: After an incident, AD', 'Police, Normal Police, and para-', 'medics arrive.']
+    # Without spaces, as for Japanese
+    assert split_by_alignment(lines, page)[0] == 'CLEANUP:Afteranincident,AD'
+
+
+def test_split_by_alignment_spaces_from_page_not_lines():
+    from ocrmypdf_hybrid.readings import split_by_alignment
+
+    # The line engine ran words together; the page model didn't
+    assert split_by_alignment(['THEKNIGHT SABERS'], 'THE KNIGHT SABERS', spaces=True) == [
+        'THE KNIGHT SABERS']
+    # A word the page model has that no line has goes to the line before it
+    assert split_by_alignment(['one', 'three'], 'one two three', spaces=True) == [
+        'one two', 'three']
+
+
+def test_ovisocr_preset():
+    from types import SimpleNamespace
+
+    from ocrmypdf_hybrid.plugin import HybridOptions, settings
+
+    h = settings(SimpleNamespace(hybrid=HybridOptions(), ocr_engine='ovisocr'))
+    assert (h.detector, h.backend, h.text_from) == ('rapidocr', 'none', 'ovisocr')
+
+
+def test_split_by_alignment_bullet_opens_next_line():
+    from ocrmypdf_hybrid.readings import split_by_alignment
+
+    # The line engine missed the bullet: it belongs to the line it starts
+    assert split_by_alignment(['bodyguard boomers.', 'TERRORIST SITUATIONS'],
+                              'bodyguard boomers. • TERRORIST SITUATIONS', spaces=True) == [
+        'bodyguard boomers.', '• TERRORIST SITUATIONS']
+
+
+def test_split_by_alignment_drop_cap_starts_next_line():
+    from ocrmypdf_hybrid.readings import split_by_alignment
+
+    # The line engine missed the drop cap L; it is part of the next line's word
+    assert split_by_alignment(['THE ADP ARE ALSO WATCHING.', 'ATER, IRIS FOLLOWS'],
+                              'THE ADP ARE ALSO WATCHING. LATER, IRIS FOLLOWS', spaces=True) == [
+        'THE ADP ARE ALSO WATCHING.', 'LATER, IRIS FOLLOWS']
+    # A word of its own between lines still goes to the line before
+    assert split_by_alignment(['one', 'three'], 'one two three', spaces=True) == ['one two', 'three']

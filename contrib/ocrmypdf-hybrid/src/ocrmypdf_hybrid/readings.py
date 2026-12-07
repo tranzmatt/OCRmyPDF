@@ -99,7 +99,7 @@ def reading_in_text(line_text: str, page_text: str) -> str | None:
     return closest_substring(target, ''.join(page_text.split()))
 
 
-OPENERS = set("「『〈《（(【〔“‘")
+OPENERS = set("「『〈《（(【〔“‘•·▪■◆")  # quotes, brackets, bullets
 
 
 def furigana_not_in(boxes: Sequence[Box], page_text: str) -> set[int]:
@@ -122,7 +122,8 @@ def furigana_not_in(boxes: Sequence[Box], page_text: str) -> set[int]:
 
 
 def split_by_alignment(
-    line_texts: Sequence[str], page_text: str, *, drop_ruby: bool = False
+    line_texts: Sequence[str], page_text: str, *, drop_ruby: bool = False,
+    spaces: bool = False,
 ) -> list[str]:
     """Cut a page's text (one engine's reading, without positions) into the
     given lines (another's, in reading order).
@@ -133,16 +134,33 @@ def split_by_alignment(
     or the line after if they open a quotation. With drop_ruby, a run of
     two or more kana that falls between two lines is left out: furigana the
     page engine read and the line engine didn't.
+
+    Whitespace is ignored when aligning. With spaces (for languages written
+    with them), a word break in the page text is kept as one space inside
+    the line it falls in; a break at a line's start or end is dropped.
     """
     owner: list[int] = []
     for i, t in enumerate(line_texts):
         owner += [i] * len(''.join(t.split()))
     joined = ''.join(''.join(t.split()) for t in line_texts)
-    page = ''.join(page_text.split())
+    words = page_text.split()
+    page = ''.join(words)
+    # Characters of page that follow a word break
+    spaced: set[int] = set()
+    at = 0
+    for w in words:
+        spaced.add(at)
+        at += len(w)
     out = [''] * len(line_texts)
+
+    def put(line: int, j: int, ch: str) -> None:
+        if spaces and j in spaced and out[line] and not out[line].endswith(' '):
+            out[line] += ' '
+        out[line] += ch
+
     if not owner or not page:
         return out
-    pending: list[str] = []  # openers waiting for the next line
+    pending: list[tuple[int, str]] = []  # openers waiting for the next line
     ops = SequenceMatcher(None, joined, page, autojunk=False).get_opcodes()
     for tag, i1, i2, j1, j2 in ops:
         if tag == 'delete':
@@ -151,9 +169,10 @@ def split_by_alignment(
             for k, ch in enumerate(page[j1:j2]):
                 line = owner[i1 + min(k * (i2 - i1) // (j2 - j1), i2 - i1 - 1)]
                 if pending:
-                    out[line] += ''.join(pending)
+                    for pj, pch in pending:
+                        put(line, pj, pch)
                     pending.clear()
-                out[line] += ch
+                put(line, j1 + k, ch)
             continue
         # insert: text only the page has, between joined[i1-1] and joined[i1]
         before = owner[i1 - 1] if i1 > 0 else None
@@ -161,14 +180,19 @@ def split_by_alignment(
         run = page[j1:j2]
         if drop_ruby and between and len(run) >= 2 and KANA_RE.fullmatch(run):
             continue
-        for ch in run:
-            if ch in OPENERS or before is None:
-                pending.append(ch)
+        # Between two lines, a run that starts a word and runs into the next
+        # line's first word starts that line: a drop cap the line engine
+        # missed (L + ATER), or a bullet
+        leads = (spaces and between and j1 in spaced and j2 < len(page)
+                 and j2 not in spaced)
+        for k, ch in enumerate(run):
+            if leads or ch in OPENERS or before is None:
+                pending.append((j1 + k, ch))
             else:
-                out[before] += ch
-    if pending:
-        out[owner[-1]] += ''.join(pending)
-    return out
+                put(before, j1 + k, ch)
+    for pj, pch in pending:
+        put(owner[-1], pj, pch)
+    return [t.strip() for t in out]
 
 
 def furigana(boxes: Sequence[Box]) -> set[int]:

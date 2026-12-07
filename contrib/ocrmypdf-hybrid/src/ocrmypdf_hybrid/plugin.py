@@ -30,6 +30,10 @@ DIRECT: dict[str, dict] = {
     # its text from Sarashina's page. RapidOCR's lines were too rough for
     # this: furigana boxed with body text, and misread enough to misalign.
     'sarashina': {'detector': 'ndlocr-lite', 'backend': 'none', 'text_from': 'sarashina'},
+    # OvisOCR3 reads whole pages too (best of the models tried on a poor
+    # English scan): RapidOCR places the lines, each takes its text from
+    # OvisOCR3's page, with the spaces between words
+    'ovisocr': {'detector': 'rapidocr', 'backend': 'none', 'text_from': 'ovisocr'},
 }
 
 

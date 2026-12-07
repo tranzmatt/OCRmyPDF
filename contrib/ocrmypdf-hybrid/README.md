@@ -33,6 +33,33 @@ text with furigana), against what is printed:
 
 One page is not a benchmark: try them on your own books.
 
+## English: `--ocr-engine ovisocr`
+
+```bash
+ocrmypdf -l eng --ocr-engine ovisocr in.pdf out.pdf
+```
+
+RapidOCR (built in) finds the lines and their positions; each line then
+takes its text from OvisOCR3's reading of the whole page, aligned letter by
+letter, with the spaces between words. A line whose share is too unlike its
+own reading keeps its own. A word broken across lines keeps its hyphen, and
+a drop cap or bullet RapidOCR missed goes to the line it starts.
+
+On five pages of a poorly scanned 1990s game sourcebook (150 dpi; display
+type, white on black, stat tables, text over art), character errors in the
+PDF's text layer against a hand transcription of ~5,100 characters:
+
+| `--ocr-engine` | Errors | Time per page |
+|---|---|---|
+| `tesseract` | 9.4% | ~3 s |
+| `rapidocr` | 0.7% | ~13 s |
+| `ovisocr` | 0.5% | ~90 s (RTX 3060) |
+
+OvisOCR3's own page text scored 0.3%. What the text layer loses: RapidOCR
+reads a three-column contents page across the columns, and lines whose order
+differs that much from OvisOCR3's keep RapidOCR's text; and OvisOCR3
+misreads some display type (B as D) that RapidOCR read right.
+
 ## Combining engines: `--ocr-engine hybrid`
 
 `hybrid` combines engines the way [tategaki-ocr](../../../../Nihongo/tategaki-ocr)
