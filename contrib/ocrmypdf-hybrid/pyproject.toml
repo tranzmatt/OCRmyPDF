@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ocrmypdf-hybrid"
+version = "0.1.0"
+description = "OCRmyPDF engine: one OCR engine finds the lines, others read them again"
+requires-python = ">=3.11"
+license = "MPL-2.0"
+dependencies = [
+  "ocrmypdf>=17.15",
+  "rapidocr>=3.10",
+  "onnxruntime>=1.21",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+ocrmypdf-hybrid = "ocrmypdf_hybrid.cli:main"
+
+# OCRmyPDF loads every module registered here as a plugin
+[project.entry-points.ocrmypdf]
+hybrid = "ocrmypdf_hybrid.plugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ocrmypdf_hybrid"]
