@@ -53,7 +53,7 @@ PDF's text layer against a hand transcription of ~5,100 characters:
 |---|---|---|
 | `tesseract` | 9.4% | ~3 s |
 | `rapidocr` | 0.7% | ~13 s |
-| `ovisocr` | 0.5% | ~90 s (RTX 3060) |
+| `ovisocr` | 0.5% | ~45 s (RTX 3060) |
 
 OvisOCR3's own page text scored 0.3%. What the text layer loses: RapidOCR
 reads a three-column contents page across the columns, and lines whose order
@@ -155,8 +155,9 @@ only its own packages:
 | Image | Adds | On top of |
 |---|---|---|
 | `base` | Python 3.12, torch 2.9.1 with its CUDA 12.8 libraries (only the host's driver is needed) | `python:3.12-slim` |
+| `base-cu13` | Python 3.12, torch 2.15.0 with its CUDA 13.2 libraries: OvisOCR3 reads a page 2.4x faster on it | `python:3.12-slim` |
 | `tf4` | transformers 4.57.1, for Sarashina, MinerU2.5-Pro, TeleOCR | `base` |
-| `tf5` | transformers 5.24.1, for LightOnOCR-3, OvisOCR3, PaddleOCR-VL-1.6 | `base` |
+| `tf5` | transformers 5.24.1, for LightOnOCR-3, OvisOCR3, PaddleOCR-VL-1.6 | `base-cu13` |
 | `yomitoku` | YomiToku 0.16.3 | `base` |
 | `sarashina` | tategaki-ocr's Sarashina loader | `tf4` |
 | `lightonocr`, `paddleocr-vl`, `ovisocr` | nothing: transformers 5 has the models built in; the tag only names the engine's image | `tf5` |
