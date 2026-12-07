@@ -5,7 +5,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tategaki=${TATEGAKI_OCR:-$HOME/Code/MachineLearning/Nihongo/tategaki-ocr}
-engines=${*:-yomitoku sarashina lightonocr paddleocr-vl mineru teleocr}
+engines=${*:-yomitoku sarashina lightonocr paddleocr-vl mineru teleocr ovisocr}
 
 docker build -t ocrmypdf-hybrid/base "$here/base"
 docker build -t ocrmypdf-hybrid/tf4 "$here/tf4"

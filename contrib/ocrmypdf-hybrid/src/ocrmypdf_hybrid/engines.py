@@ -134,6 +134,8 @@ BUILTIN: dict[str, Engine] = {
         # Whole-page readers (page_text) in two steps, layout then blocks
         Engine('mineru-pro', 'mineru', 8739, env='nihongo-ocr-mineru',
                docker='ocrmypdf-hybrid/mineru', docker_args=_AS_USER),
+        Engine('ovisocr', 'ovis', 8742, env='tategaki-ocr',
+               docker='ocrmypdf-hybrid/ovisocr', docker_args=_AS_USER),
         Engine('teleocr', 'teleocr', 8740, env='nihongo-ocr-mineru',
                docker='ocrmypdf-hybrid/teleocr', docker_args=_AS_USER),
         # Full NDLOCR v2, image built from ndl-lab/ndlocr_cli as tategaki-ocr does
