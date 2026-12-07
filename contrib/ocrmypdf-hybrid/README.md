@@ -80,7 +80,8 @@ Logs are in `~/.cache/ocrmypdf-hybrid/logs/`.
 | `ndlocr` | Docker `ocr-v2-cli-py310` | page | Full NDLOCR v2 (layout + line OCR + order); ~11 s to load, 1.6 s/page. Scores are nearly all 1.0: a cross-check, not a judge of doubtful lines. |
 | `ndlocr-lite` | tategaki-ocr | page | CPU, ~2 s/page. Cross-check. |
 | `sarashina` | tategaki-sarashina | lines, page_text | Page model: a cross-check (page_text), weak on line crops. ~8 GB fp16. |
-| `lightonocr-3` | tategaki-ocr | lines | LightOnOCR-3-4B; ~9 GB. Re-reader: 14 of 15 page05 lines right, read whole (not folded). |
+| `lightonocr-3` | Docker `lightonocr` | lines, page_text | LightOnOCR-3-4B; ~9 GB. Re-reader: 14 of 15 page05 lines right, read whole (not folded). Best on an English test scan (0.3% character errors). |
+| `paddleocr-vl` | Docker `paddleocr-vl` | lines, page_text | PaddleOCR-VL-1.6; ~2 GB. 0.5% character errors on the English test scan. |
 
 These are the engines that did best on Japanese in tategaki-ocr's tests
 and here. Others tried on page05 read worse and were dropped: GLM-OCR (12 of
@@ -128,6 +129,7 @@ only its own packages:
 | `tf5` | transformers 5.24.1, for LightOnOCR-3, OvisOCR3, PaddleOCR-VL-1.6 | `base` |
 | `yomitoku` | YomiToku 0.16.3 | `base` |
 | `sarashina` | tategaki-ocr's Sarashina loader | `tf4` |
+| `lightonocr`, `paddleocr-vl` | nothing: transformers 5 has the models built in; the tag only names the engine's image | `tf5` |
 
     sh docker/build.sh                 # base, tf4, tf5, yomitoku, sarashina
     sh docker/build.sh yomitoku        # base and yomitoku only

@@ -15,6 +15,10 @@ Options:
                     "Text Recognition:").
     readings        true: show other engines' readings in an 'instruct'
                     prompt, as tategaki-ocr's line check does
+    page_prompt     prompt for whole pages (page_text): 'none', or text sent
+                    as is (PaddleOCR-VL's "OCR:"); default: prompt, or 'none'
+                    when prompt is 'instruct'
+    page_tokens     most tokens for a whole page (4096)
     device (cuda), dtype (bf16), max_new_tokens (200),
     trust_remote_code (false), max_side (0: no limit; longest side in pixels
     to shrink crops to)
@@ -51,7 +55,7 @@ class Adapter:
                  dtype: str = 'bf16', max_new_tokens: str = '200',
                  trust_remote_code: str = 'false', readings: str = 'true',
                  prompt: str = 'instruct', model_class: str = 'AutoModelForImageTextToText',
-                 max_side: str = '0'):
+                 max_side: str = '0', page_prompt: str = '', page_tokens: str = '4096'):
         import torch
         import transformers
 
@@ -67,6 +71,30 @@ class Adapter:
         self.show_readings = _true(readings)
         self.prompt = prompt
         self.max_side = int(max_side)
+        self.page_prompt = page_prompt or ('none' if prompt == 'instruct' else prompt)
+        self.page_tokens = int(page_tokens)
+
+    def _generate(self, messages, budget: int) -> str:
+        inputs = self.processor.apply_chat_template(
+            messages, tokenize=True, add_generation_prompt=True,
+            return_dict=True, return_tensors='pt')
+        inputs.pop('token_type_ids', None)
+        dtype = next(self.model.parameters()).dtype
+        inputs = {k: (v.to(self.model.device, dtype=dtype) if v.is_floating_point()
+                      else v.to(self.model.device)) for k, v in inputs.items()}
+        with self.torch.inference_mode():
+            ids = self.model.generate(**inputs, max_new_tokens=budget, do_sample=False)
+        return self.processor.decode(ids[0][inputs['input_ids'].shape[1]:],
+                                     skip_special_tokens=True)
+
+    def page_text(self, image) -> str:
+        """The whole page's text, in the model's reading order, Markdown
+        stripped, one printed line or paragraph per line."""
+        content = [{'type': 'image', 'image': image}]
+        if self.page_prompt != 'none':
+            content.append({'type': 'text', 'text': self.page_prompt})
+        raw = self._generate([{'role': 'user', 'content': content}], self.page_tokens)
+        return '\n'.join(ln.strip() for ln in _MARKUP.sub('', raw).splitlines() if ln.strip())
 
     def _instruction(self, hint: dict) -> str:
         layout = ('folded' if hint.get('folded') else
@@ -100,21 +128,10 @@ class Adapter:
             if self.max_side and max(crop.size) > self.max_side:
                 crop = crop.copy()
                 crop.thumbnail((self.max_side, self.max_side))
-            inputs = self.processor.apply_chat_template(
-                self._messages(crop, hint), tokenize=True, add_generation_prompt=True,
-                return_dict=True, return_tensors='pt')
-            inputs.pop('token_type_ids', None)
-            dtype = next(self.model.parameters()).dtype
-            inputs = {k: (v.to(self.model.device, dtype=dtype) if v.is_floating_point()
-                          else v.to(self.model.device)) for k, v in inputs.items()}
             # A line's worth of tokens: OCR models given more carry on past it
             expected = int(hint.get('expected') or 0)
             budget = (min(self.max_new_tokens, 2 * expected + 24) if expected
                       else self.max_new_tokens)
-            with self.torch.inference_mode():
-                ids = self.model.generate(**inputs, max_new_tokens=budget, do_sample=False)
-            raw = self.processor.decode(ids[0][inputs['input_ids'].shape[1]:],
-                                        skip_special_tokens=True)
-            text = self._answer(raw, hint)
+            text = self._answer(self._generate(self._messages(crop, hint), budget), hint)
             out.append({'text': text, 'score': None} if text else None)
         return out

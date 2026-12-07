@@ -115,7 +115,20 @@ BUILTIN: dict[str, Engine] = {
             'transformers_vlm',
             8735,
             env='tategaki-ocr',
+            docker='ocrmypdf-hybrid/lightonocr',
+            docker_args=_AS_USER,
             options={'model': 'lightonai/LightOnOCR-3-4B', 'prompt': 'none'},
+            fold=False,
+        ),
+        # PaddleOCR-VL-1.6: whole pages (page_text) or line crops, ~2 GB
+        Engine(
+            'paddleocr-vl',
+            'transformers_vlm',
+            8738,
+            env='tategaki-ocr',
+            docker='ocrmypdf-hybrid/paddleocr-vl',
+            docker_args=_AS_USER,
+            options={'model': 'PaddlePaddle/PaddleOCR-VL-1.6', 'prompt': 'OCR:'},
             fold=False,
         ),
         # Full NDLOCR v2, image built from ndl-lab/ndlocr_cli as tategaki-ocr does
