@@ -82,6 +82,9 @@ Logs are in `~/.cache/ocrmypdf-hybrid/logs/`.
 | `sarashina` | tategaki-sarashina | lines, page_text | Page model: a cross-check (page_text), weak on line crops. ~8 GB fp16. |
 | `lightonocr-3` | Docker `lightonocr` | lines, page_text | LightOnOCR-3-4B; ~9 GB. Re-reader: 14 of 15 page05 lines right, read whole (not folded). Best on an English test scan (0.3% character errors). |
 | `paddleocr-vl` | Docker `paddleocr-vl` | lines, page_text | PaddleOCR-VL-1.6; ~2 GB. 0.5% character errors on the English test scan. |
+| `ovisocr` | Docker `ovisocr` | page_text | OvisOCR3 (0.85B). 0.3% character errors on the English test scan, ~40 s/page. |
+| `mineru-pro` | Docker `mineru` | page_text | MinerU2.5-Pro (1.2B), layout then blocks. 0.5% on the English test scan. |
+| `teleocr` | Docker `teleocr` | page_text | TeleOCR (1.4B), layout then blocks. |
 
 These are the engines that did best on Japanese in tategaki-ocr's tests
 and here. Others tried on page05 read worse and were dropped: GLM-OCR (12 of
@@ -129,10 +132,22 @@ only its own packages:
 | `tf5` | transformers 5.24.1, for LightOnOCR-3, OvisOCR3, PaddleOCR-VL-1.6 | `base` |
 | `yomitoku` | YomiToku 0.16.3 | `base` |
 | `sarashina` | tategaki-ocr's Sarashina loader | `tf4` |
-| `lightonocr`, `paddleocr-vl` | nothing: transformers 5 has the models built in; the tag only names the engine's image | `tf5` |
+| `lightonocr`, `paddleocr-vl`, `ovisocr` | nothing: transformers 5 has the models built in; the tag only names the engine's image | `tf5` |
+| `mineru` | MinerU's client (`mineru_vl_utils`) | `tf4` |
+| `teleocr` | nothing: the model's own code needs only transformers 4.57 | `tf4` |
 
-    sh docker/build.sh                 # base, tf4, tf5, yomitoku, sarashina
-    sh docker/build.sh yomitoku        # base and yomitoku only
+Build with Docker Compose (each engine's layers first) or `build.sh`:
+
+    docker compose -f docker/compose.yaml build             # every image
+    docker compose -f docker/compose.yaml build ovisocr     # base, tf5, ovisocr
+    sh docker/build.sh yomitoku                             # the same, without compose
+
+`ocrmypdf` starts the engines it needs and stops them at exit. To keep a
+model loaded across runs, start its engine with compose; `ocrmypdf` finds it
+on its port, uses it and leaves it running:
+
+    docker compose -f docker/compose.yaml up -d ovisocr
+    docker compose -f docker/compose.yaml down ovisocr
 
 The Sarashina image installs tategaki-ocr's Sarashina loader from its source
 (`TATEGAKI_OCR`, default `~/Code/MachineLearning/Nihongo/tategaki-ocr`).

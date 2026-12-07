@@ -1,0 +1,135 @@
+# Build the engine images, and optionally keep an engine's model loaded.
+#
+#   docker compose -f docker/compose.yaml build             # every image
+#   docker compose -f docker/compose.yaml build ovisocr     # base, tf5, ovisocr
+#   docker compose -f docker/compose.yaml up -d ovisocr     # keep it loaded
+#   docker compose -f docker/compose.yaml down ovisocr     # name it: down alone skips profiles
+#
+# ocrmypdf starts and stops the engines it needs by itself; a server started
+# here is found on its port and used instead, and left running. Each service
+# runs exactly as the plugin would: same container name, port, mounts and
+# offline settings. Every service has a profile, so a bare `up` starts
+# nothing (the GPU holds one or two models at a time): name the engine.
+#
+# Layers, each stored once:
+#   base (Python + torch with its CUDA libraries)
+#     tf4 (transformers 4.57): sarashina, mineru, teleocr
+#     tf5 (transformers 5.24): lightonocr, paddleocr-vl, ovisocr
+#     yomitoku
+#
+# Set UID/GID if yours are not 1000 (the containers run as you, so files
+# they write in the Hugging Face cache are yours), HF_HOME if the cache is
+# not ~/.cache/huggingface, TATEGAKI_OCR for the Sarashina build.
+
+name: ocrmypdf-hybrid
+
+x-engine: &engine
+  network_mode: host
+  init: true
+  shm_size: 1g
+  gpus: all
+  user: "${UID:-1000}:${GID:-1000}"
+  entrypoint: ["python3", "/opt/ocrmypdf-hybrid/server.py"]
+  volumes:
+    - ../src/ocrmypdf_hybrid/worker:/opt/ocrmypdf-hybrid:ro
+    - ${HF_HOME:-${HOME}/.cache/huggingface}:/opt/hf-cache:ro
+  environment: &offline
+    PYTHONUNBUFFERED: "1"
+    HF_HOME: /opt/hf-cache
+    HF_HUB_OFFLINE: "1"
+    TRANSFORMERS_OFFLINE: "1"
+
+x-on-base: &on-base
+  args: {BASE: base}
+  additional_contexts: {base: "service:base"}
+x-on-tf4: &on-tf4
+  args: {BASE: tf4}
+  additional_contexts: {tf4: "service:tf4"}
+x-on-tf5: &on-tf5
+  args: {BASE: tf5}
+  additional_contexts: {tf5: "service:tf5"}
+
+services:
+  # ---- Layers: built for the engines, never run --------------------------
+  base:
+    image: ocrmypdf-hybrid/base
+    build: {context: ./base}
+    profiles: [layers]
+  tf4:
+    image: ocrmypdf-hybrid/tf4
+    build: {context: ./tf4, <<: *on-base}
+    profiles: [layers]
+  tf5:
+    image: ocrmypdf-hybrid/tf5
+    build: {context: ./tf5, <<: *on-base}
+    profiles: [layers]
+
+  # ---- Engines ------------------------------------------------------------
+  yomitoku:
+    <<: *engine
+    image: ocrmypdf-hybrid/yomitoku
+    build: {context: ./yomitoku, <<: *on-base}
+    container_name: ocrmypdf-hybrid-yomitoku
+    profiles: [yomitoku]
+    # YomiToku looks up a config.json its models lack: not offline, and
+    # the cache writable
+    volumes:
+      - ../src/ocrmypdf_hybrid/worker:/opt/ocrmypdf-hybrid:ro
+      - ${HF_HOME:-${HOME}/.cache/huggingface}:/opt/hf-cache
+    environment: {PYTHONUNBUFFERED: "1", HF_HOME: /opt/hf-cache}
+    command: [--adapter, yomitoku, --port, "8731", --host, 127.0.0.1]
+
+  sarashina:
+    <<: *engine
+    image: ocrmypdf-hybrid/sarashina
+    build:
+      context: ./sarashina
+      args: {BASE: tf4}
+      additional_contexts:
+        tf4: "service:tf4"
+        tategaki: ${TATEGAKI_OCR:-${HOME}/Code/MachineLearning/Nihongo/tategaki-ocr}
+    container_name: ocrmypdf-hybrid-sarashina
+    profiles: [sarashina]
+    command: [--adapter, sarashina, --port, "8733", --host, 127.0.0.1]
+
+  mineru-pro:
+    <<: *engine
+    image: ocrmypdf-hybrid/mineru
+    build: {context: ./mineru, <<: *on-tf4}
+    container_name: ocrmypdf-hybrid-mineru-pro
+    profiles: [mineru-pro]
+    command: [--adapter, mineru, --port, "8739", --host, 127.0.0.1]
+
+  teleocr:
+    <<: *engine
+    image: ocrmypdf-hybrid/teleocr
+    build: {context: ./teleocr, <<: *on-tf4}
+    container_name: ocrmypdf-hybrid-teleocr
+    profiles: [teleocr]
+    command: [--adapter, teleocr, --port, "8740", --host, 127.0.0.1]
+
+  lightonocr-3:
+    <<: *engine
+    image: ocrmypdf-hybrid/lightonocr
+    build: {context: ./lightonocr, <<: *on-tf5}
+    container_name: ocrmypdf-hybrid-lightonocr-3
+    profiles: [lightonocr-3]
+    command: [--adapter, transformers_vlm, --port, "8735", --host, 127.0.0.1,
+              --option, model=lightonai/LightOnOCR-3-4B, --option, prompt=none]
+
+  paddleocr-vl:
+    <<: *engine
+    image: ocrmypdf-hybrid/paddleocr-vl
+    build: {context: ./paddleocr-vl, <<: *on-tf5}
+    container_name: ocrmypdf-hybrid-paddleocr-vl
+    profiles: [paddleocr-vl]
+    command: [--adapter, transformers_vlm, --port, "8738", --host, 127.0.0.1,
+              --option, model=PaddlePaddle/PaddleOCR-VL-1.6, --option, "prompt=OCR:"]
+
+  ovisocr:
+    <<: *engine
+    image: ocrmypdf-hybrid/ovisocr
+    build: {context: ./ovisocr, <<: *on-tf5}
+    container_name: ocrmypdf-hybrid-ovisocr
+    profiles: [ovisocr]
+    command: [--adapter, ovis, --port, "8742", --host, 127.0.0.1]
