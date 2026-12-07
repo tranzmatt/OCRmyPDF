@@ -203,3 +203,22 @@ def test_split_by_alignment_drop_cap_starts_next_line():
         'THE ADP ARE ALSO WATCHING.', 'LATER, IRIS FOLLOWS']
     # A word of its own between lines still goes to the line before
     assert split_by_alignment(['one', 'three'], 'one two three', spaces=True) == ['one two', 'three']
+
+
+def test_failed_page_text_keeps_the_page(monkeypatch, caplog):
+    from types import SimpleNamespace
+    import ocrmypdf_hybrid.engine as eng
+    from ocrmypdf_hybrid.engines import EngineError
+    from ocrmypdf_hybrid.plugin import HybridOptions
+
+    def timed_out(*a, **k):
+        raise EngineError("ovisocr page_text: timed out")
+
+    monkeypatch.setattr(eng, 'get_engine', lambda name, path=None: SimpleNamespace(name=name))
+    monkeypatch.setattr(eng, 'page_request', lambda e, f: {})
+    monkeypatch.setattr(eng, 'call', timed_out)
+    page = _page(_line('Hello world', 0.95, [(10, 10), (200, 10), (200, 40), (10, 40)]))
+    h = HybridOptions(detector='rapidocr', backend='none', text_from='ovisocr')
+    assert eng.adopt_page_text(page, 'p.png', h, (400, 100), language='eng') == 0
+    assert [ln.text for ln in eng.iter_lines(page)] == ['Hello world']
+    assert 'keeps rapidocr' in caplog.text

@@ -294,3 +294,47 @@ def test_engine_uses_its_image_if_built_else_its_env(tmp_path, monkeypatch):
     cfg = tmp_path / 'engines.toml'
     cfg.write_text('[engines.yomitoku]\nenv = "my-env"\n')
     assert eng.load_engines(cfg)['yomitoku'].docker is None
+
+
+def test_calls_to_one_engine_take_turns(monkeypatch, tmp_path):
+    import threading
+    import time as _time
+
+    monkeypatch.setattr(eng, 'STATE_DIR', tmp_path)
+    busy, overlaps = [0], []
+
+    def fake_call(engine, op, payload, timeout):
+        busy[0] += 1
+        overlaps.append(busy[0])
+        _time.sleep(0.05)
+        busy[0] -= 1
+
+    monkeypatch.setattr(eng, '_call', fake_call)
+    engine = eng.get_engine('ovisocr')
+    threads = [threading.Thread(target=eng.call, args=(engine, 'page_text', {})) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert overlaps == [1, 1, 1, 1]
+
+
+def _ovis_module():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(eng.__file__).parent / 'worker' / 'adapters' / 'ovis.py'
+    spec = importlib.util.spec_from_file_location('ovis_adapter', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_ovis_stops_a_loop_and_cuts_it():
+    ovis = _ovis_module()
+    assert ovis.looping([7, 8, 9] * 40)
+    assert not ovis.looping(list(range(200)))
+    assert not ovis.looping([7, 8, 9] * 10)
+    text = "NOTES\nIris is proud.\n\n| | INT | PRE |\n|---|---|" + "---|" * 500
+    assert ovis.tidy(text) == "NOTES\nIris is proud.\n\n| | INT | PRE |"
+    assert ovis.tidy("Contents.....") == "Contents....."

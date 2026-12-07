@@ -32,8 +32,10 @@ image's own Python (it needs Pillow), on the host's network:
 from __future__ import annotations
 
 import atexit
+import contextlib
 import functools
 import base64
+import fcntl
 import json
 import logging
 import os
@@ -225,7 +227,28 @@ def page_request(engine: Engine, image: str | os.PathLike) -> dict:
     return {'image': str(image)}
 
 
+@contextlib.contextmanager
+def _turn(engine: Engine):
+    """Wait for the engine's server to be free. A server reads one request
+    at a time, while OCRmyPDF's workers send pages at once: queued behind
+    the lock here rather than in the server, a request's timeout counts only
+    its own work. The lock is a file's, so it holds across worker processes."""
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    port = engine.url.rsplit(':', 1)[-1].strip('/')
+    with open(STATE_DIR / f'{engine.name}-{port}.lock', 'w') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def call(engine: Engine, op: str, payload: dict, timeout: float = 600.0) -> Any:
+    with _turn(engine):
+        return _call(engine, op, payload, timeout)
+
+
+def _call(engine: Engine, op: str, payload: dict, timeout: float) -> Any:
     request = urllib.request.Request(
         f'{engine.url}/{op}',
         data=json.dumps(payload).encode(),

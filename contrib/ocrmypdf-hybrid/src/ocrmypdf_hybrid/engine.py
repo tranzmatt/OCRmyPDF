@@ -36,7 +36,7 @@ from ocrmypdf.rapidocr import load_page_image, ocr_tree_to_text
 from ocrmypdf_hybrid import readings as rd
 from ocrmypdf_hybrid.accept import Policy, judge
 from ocrmypdf_hybrid.crops import crop_line, fold_vertical
-from ocrmypdf_hybrid.engines import call, get_engine, health, page_request
+from ocrmypdf_hybrid.engines import EngineError, call, get_engine, health, page_request
 from ocrmypdf_hybrid.plugin import settings
 from ocrmypdf_hybrid.recognizers import LineCrop, LineRecognizer, Reading, recognizer_for
 from ocrmypdf_hybrid.vertical import order_vertical_page, vertical_text
@@ -204,10 +204,16 @@ def adopt_page_text(page, input_file, h, size, norm=None, language=None, *,
     The page text is cut into the lines by aligning it with their own
     readings in reading order (readings.split_by_alignment). A line whose
     share is too unlike its own reading, or empty, keeps its own. Returns
-    the number of lines changed.
+    the number of lines changed. If the engine fails on this page (a model
+    that runs on past the timeout), the page keeps its own readings: one
+    page is not worth the rest of the document.
     """
     engine = get_engine(h.text_from, h.engines)
-    text = call(engine, 'page_text', page_request(engine, input_file), h.timeout)
+    try:
+        text = call(engine, 'page_text', page_request(engine, input_file), h.timeout)
+    except EngineError as e:
+        log.warning(f"{e}; this page keeps {h.detector}'s text")
+        return 0
     if _ruby_wanted(h, language):
         lines = [line for line in iter_lines(page) if line_quad(line) is not None]
         ruby = rd.furigana_not_in([line_box(line) for line in lines], text)
