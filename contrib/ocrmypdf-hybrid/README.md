@@ -109,7 +109,7 @@ Logs are in `~/.cache/ocrmypdf-hybrid/logs/`.
 | `sarashina` | tategaki-sarashina | lines, page_text | Page model: a cross-check (page_text), weak on line crops. ~8 GB fp16. |
 | `lightonocr-3` | Docker `lightonocr` | lines, page_text | LightOnOCR-3-4B; ~9 GB. Re-reader: 14 of 15 page05 lines right, read whole (not folded). Best on an English test scan (0.3% character errors). |
 | `paddleocr-vl` | Docker `paddleocr-vl` | lines, page_text | PaddleOCR-VL-1.6; ~2 GB. 0.5% character errors on the English test scan. |
-| `ovisocr` | Docker `ovisocr` | page_text | OvisOCR3 (0.85B). 0.3% character errors on the English test scan, ~40 s/page. |
+| `ovisocr` | Docker `ovisocr` | page_text | OvisOCR3 (0.85B). 0.3% character errors on the English test scan, ~25 s/page. |
 | `mineru-pro` | Docker `mineru` | page_text | MinerU2.5-Pro (1.2B), layout then blocks. 0.5% on the English test scan. |
 | `teleocr` | Docker `teleocr` | page_text | TeleOCR (1.4B), layout then blocks. |
 
@@ -154,15 +154,19 @@ only its own packages:
 
 | Image | Adds | On top of |
 |---|---|---|
-| `base` | Python 3.12, torch 2.9.1 with its CUDA 12.8 libraries (only the host's driver is needed) | `python:3.12-slim` |
-| `base-cu13` | Python 3.12, torch 2.15.0 with its CUDA 13.2 libraries: OvisOCR3 reads a page 2.4x faster on it | `python:3.12-slim` |
+| `base` | Python 3.12, torch 2.15.0 with its CUDA 13.2 libraries (only the host's driver is needed) | `python:3.12-slim` |
 | `tf4` | transformers 4.57.1, for Sarashina, MinerU2.5-Pro, TeleOCR | `base` |
-| `tf5` | transformers 5.24.1, for LightOnOCR-3, OvisOCR3, PaddleOCR-VL-1.6 | `base-cu13` |
+| `tf5` | transformers 5.24.1, for LightOnOCR-3, OvisOCR3, PaddleOCR-VL-1.6 | `base` |
 | `yomitoku` | YomiToku 0.16.3 | `base` |
 | `sarashina` | tategaki-ocr's Sarashina loader | `tf4` |
 | `lightonocr`, `paddleocr-vl`, `ovisocr` | nothing: transformers 5 has the models built in; the tag only names the engine's image | `tf5` |
 | `mineru` | MinerU's client (`mineru_vl_utils`) | `tf4` |
 | `teleocr` | nothing: the model's own code needs only transformers 4.57 | `tf4` |
+
+One torch serves every engine. OvisOCR3 reads a page 2.4x faster on torch
+2.15 than on 2.9.1 (CUDA 12.8); YomiToku and Sarashina give the same text on
+both, and MinerU2.5-Pro and TeleOCR score the same. A CUDA 12 base can still
+be built with the build arguments in `docker/base/Dockerfile`.
 
 Build with Docker Compose (each engine's layers first) or `build.sh`:
 

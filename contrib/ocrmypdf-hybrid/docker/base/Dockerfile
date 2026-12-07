@@ -2,15 +2,16 @@
 # (from the wheels: no CUDA toolkit image needed, only the host's driver).
 # The engines' own packages go in thin images on top, so torch is stored once.
 #
-# Two builds of it (see build.sh and compose.yaml):
-#   ocrmypdf-hybrid/base       torch 2.9.1, CUDA 12.8: tf4, yomitoku
-#   ocrmypdf-hybrid/base-cu13  torch 2.15.0, CUDA 13.2: tf5. OvisOCR3 reads a
-#                              page 2.4x faster on it than on 2.9.1.
+# torch 2.15 with CUDA 13.2: OvisOCR3 reads a page 2.4x faster on it than on
+# 2.9.1 (CUDA 12.8), and Sarashina, YomiToku, MinerU and TeleOCR read the
+# same text on both. For a CUDA 12 build, if a model ever needs one:
+#   --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu128 \
+#   --build-arg TORCH=2.9.1 --build-arg TORCHVISION=0.24.1
 FROM python:3.12-slim
 
-ARG TORCH_INDEX=https://download.pytorch.org/whl/cu128
-ARG TORCH=2.9.1
-ARG TORCHVISION=0.24.1
+ARG TORCH_INDEX=https://download.pytorch.org/whl/cu132
+ARG TORCH=2.15.0
+ARG TORCHVISION=0.29.2
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -24,8 +25,6 @@ ENV PIP_NO_CACHE_DIR=1 \
     TORCH_HOME=/tmp/torch \
     XDG_CACHE_HOME=/tmp/cache
 
-# The default, 2.9.1 + CUDA 12.8: what Sarashina's transformers 4.57 was
-# tested with, and new enough for YomiToku (torch>=2.6)
 RUN pip install --index-url "$TORCH_INDEX" \
         torch=="$TORCH" torchvision=="$TORCHVISION" \
  && pip install pillow numpy

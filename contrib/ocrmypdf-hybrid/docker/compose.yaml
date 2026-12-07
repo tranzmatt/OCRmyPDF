@@ -12,11 +12,10 @@
 # nothing (the GPU holds one or two models at a time): name the engine.
 #
 # Layers, each stored once:
-#   base (Python, torch 2.9.1 with its CUDA 12.8 libraries)
+#   base (Python, torch 2.15 with its CUDA 13.2 libraries)
 #     tf4 (transformers 4.57): sarashina, mineru, teleocr
-#     yomitoku
-#   base-cu13 (Python, torch 2.15 with its CUDA 13.2 libraries)
 #     tf5 (transformers 5.24): lightonocr, paddleocr-vl, ovisocr
+#     yomitoku
 #
 # Set UID/GID if yours are not 1000 (the containers run as you, so files
 # they write in the Hugging Face cache are yours), HF_HOME if the cache is
@@ -60,21 +59,9 @@ services:
     image: ocrmypdf-hybrid/tf4
     build: {context: ./tf4, <<: *on-base}
     profiles: [layers]
-  base-cu13:
-    image: ocrmypdf-hybrid/base-cu13
-    build:
-      context: ./base
-      args:
-        TORCH_INDEX: https://download.pytorch.org/whl/cu132
-        TORCH: "2.15.0"
-        TORCHVISION: "0.29.2"
-    profiles: [layers]
   tf5:
     image: ocrmypdf-hybrid/tf5
-    build:
-      context: ./tf5
-      args: {BASE: base-cu13}
-      additional_contexts: {base-cu13: "service:base-cu13"}
+    build: {context: ./tf5, <<: *on-base}
     profiles: [layers]
 
   # ---- Engines ------------------------------------------------------------
