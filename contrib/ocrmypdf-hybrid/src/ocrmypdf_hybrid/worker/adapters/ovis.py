@@ -5,12 +5,14 @@ Env: transformers 5 (the ocrmypdf-hybrid/ovisocr image).
 
 Options: model (ATH-MaaS/OvisOCR3), task (plain_ocr: a prompt file's name),
 device (cuda), max_new_tokens (16384), min_pixels (448*448),
-max_pixels (2880*2880): as the model card's example.
+max_pixels (2880*2880): as the model card's example; max_time (480: seconds
+for one page, under the client's 600 s timeout).
 
 On a dense table (a character's stat block) the model can fall into a loop,
-writing a table's |---| separator until max_new_tokens: ten minutes for one
-page. Generation stops once the output repeats a short run of tokens, and
-the repeats, and table separator rows (which print nothing), are cut.
+writing a table's |---| separator, or the same rows, until max_new_tokens:
+ten minutes for one page. Generation stops once the output repeats a run of
+tokens, and the repeats, and table separator rows (which print nothing), are
+cut. A page still running at max_time returns what it has read so far.
 """
 
 from __future__ import annotations
@@ -19,21 +21,26 @@ import json
 import re
 from pathlib import Path
 
-#: A run of up to LOOP_PERIOD tokens, repeated to fill LOOP_SPAN tokens
-LOOP_PERIOD, LOOP_SPAN = 24, 96
+#: A run of up to LOOP_PERIOD tokens, repeated LOOP_REPEATS times and over
+#: at least LOOP_SPAN tokens, checked every LOOP_EVERY tokens
+LOOP_PERIOD, LOOP_SPAN, LOOP_REPEATS, LOOP_EVERY = 200, 96, 3, 16
 # A repeated stretch at the end of the text; a Markdown table separator row
-_TAIL_LOOP_RE = re.compile(r'(.{1,80}?)\1{4,}\s*$', re.S)
+_TAIL_LOOP_RE = re.compile(r'(.{1,800}?)(?:\s*\1){2,}\s*$', re.S)
 _SEPARATOR_RE = re.compile(r'^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-*:?)?\s*$', re.M)
 
 
-def looping(ids, period: int = LOOP_PERIOD, span: int = LOOP_SPAN) -> bool:
-    """Whether the last span tokens are one run of up to period tokens,
-    repeated."""
-    if len(ids) < span:
-        return False
-    tail = ids[-span:]
-    return any(all(tail[i] == tail[i - p] for i in range(p, span))
-               for p in range(1, period + 1))
+def looping(ids, period: int = LOOP_PERIOD, span: int = LOOP_SPAN,
+            repeats: int = LOOP_REPEATS) -> bool:
+    """Whether the text ends in one run of up to period tokens, repeated:
+    at least repeats times, over at least span tokens."""
+    for p in range(1, period + 1):
+        n = max(span, repeats * p)
+        if len(ids) < n:
+            break
+        tail = ids[-n:]
+        if tail[p:] == tail[:-p]:
+            return True
+    return False
 
 
 def tidy(text: str) -> str:
@@ -49,7 +56,8 @@ def tidy(text: str) -> str:
 class Adapter:
     def __init__(self, model: str = 'ATH-MaaS/OvisOCR3', task: str = 'plain_ocr',
                  device: str = 'cuda', max_new_tokens: str = '16384',
-                 min_pixels: str = str(448 * 448), max_pixels: str = str(2880 * 2880)):
+                 min_pixels: str = str(448 * 448), max_pixels: str = str(2880 * 2880),
+                 max_time: str = '480'):
         import torch
         import transformers
         from huggingface_hub import snapshot_download
@@ -63,6 +71,7 @@ class Adapter:
             model, dtype=torch.bfloat16, device_map=device).eval()
         self.processor = transformers.AutoProcessor.from_pretrained(model)
         self.max_new_tokens = int(max_new_tokens)
+        self.max_time = float(max_time)
         self.pixels = {'min_pixels': int(min_pixels), 'max_pixels': int(max_pixels)}
 
     def _ask(self, image, task: str) -> str:
@@ -80,13 +89,18 @@ class Adapter:
 
         class Loop(transformers.StoppingCriteria):
             def __call__(self, input_ids, scores, **kwargs):
-                tail = input_ids[:, max(start, input_ids.shape[-1] - LOOP_SPAN):]
+                n = input_ids.shape[-1] - start
+                if n % LOOP_EVERY:
+                    return torch.zeros(input_ids.shape[0], dtype=torch.bool,
+                                       device=input_ids.device)
+                tail = input_ids[:, max(start, input_ids.shape[-1] - LOOP_PERIOD * LOOP_REPEATS):]
                 return torch.tensor([looping(row.tolist()) for row in tail],
                                     device=input_ids.device)
 
         with torch.inference_mode():
             ids = self.model.generate(
                 **inputs, max_new_tokens=self.max_new_tokens, do_sample=False,
+                max_time=self.max_time,
                 stopping_criteria=transformers.StoppingCriteriaList([Loop()]))
         return self.processor.decode(ids[0][start:], skip_special_tokens=True).strip()
 

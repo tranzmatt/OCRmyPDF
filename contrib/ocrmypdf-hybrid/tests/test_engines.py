@@ -338,3 +338,8 @@ def test_ovis_stops_a_loop_and_cuts_it():
     text = "NOTES\nIris is proud.\n\n| | INT | PRE |\n|---|---|" + "---|" * 500
     assert ovis.tidy(text) == "NOTES\nIris is proud.\n\n| | INT | PRE |"
     assert ovis.tidy("Contents.....") == "Contents....."
+    # A whole row repeated: a longer loop
+    row = list(range(60))
+    assert ovis.looping(row * 3) and not ovis.looping(row * 2)
+    rows = "\n".join(["| Knife | 1D6 | 2 | 3 | Melee |"] * 5)
+    assert ovis.tidy("Weapons\n" + rows) == "Weapons\n| Knife | 1D6 | 2 | 3 | Melee |"
