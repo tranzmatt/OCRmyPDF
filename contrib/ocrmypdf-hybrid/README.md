@@ -33,6 +33,41 @@ text with furigana), against what is printed:
 
 One page is not a benchmark: try them on your own books.
 
+## Install
+
+From a checkout of OCRmyPDF with this directory in it (`contrib/`), as one
+uv tool: `ocrmypdf` with the plugin, and the `ocrmypdf-hybrid` command.
+Both are editable, so a `git pull` takes effect without reinstalling:
+
+```bash
+cd OCRmyPDF   # the checkout
+uv tool install --force --python 3.12 --editable . \
+    --with-editable contrib/ocrmypdf-hybrid --with-executables-from ocrmypdf-hybrid
+ocrmypdf-hybrid build      # the engines' Docker images (see "In Docker")
+ocrmypdf-hybrid doctor     # tools, GPU, images, models
+```
+
+`uv tool install --force ocrmypdf` goes back to OCRmyPDF from PyPI alone.
+
+## Quick use: `ocrmypdf-hybrid ocr`
+
+The flags each engine wants, each output beside its input, and the engine's
+model loaded once for all the inputs:
+
+```bash
+ocrmypdf-hybrid ocr book.pdf                    # -> book-ovisocr.pdf, book-ovisocr.txt
+ocrmypdf-hybrid ocr *.pdf                       # one after another
+ocrmypdf-hybrid ocr -e sarashina vol1.pdf       # -l jpn follows the engine
+ocrmypdf-hybrid ocr -e yomitoku page.png -- --image-dpi 300   # more ocrmypdf options after --
+ocrmypdf-hybrid ocr -n book.pdf                 # print the ocrmypdf command only
+```
+
+It adds `--pdf-renderer fpdf2`, a `.txt` sidecar (`--no-sidecar` to skip
+it) and `--tagged-pdf-mode ignore`: scans run through Acrobat's image
+conversion carry an empty structure tree, which `ocrmypdf` otherwise takes
+for a born-digital PDF and refuses. An output that exists is kept unless
+`--force`.
+
 ## English: `--ocr-engine ovisocr`
 
 ```bash
@@ -59,6 +94,12 @@ OvisOCR3's own page text scored 0.3%. What the text layer loses: RapidOCR
 reads a three-column contents page across the columns, and lines whose order
 differs that much from OvisOCR3's keep RapidOCR's text; and OvisOCR3
 misreads some display type (B as D) that RapidOCR read right.
+
+The whole 130-page book took 88 minutes (~41 s/page), every page with
+text, and the five pages scored as above. On a dense stat table OvisOCR3
+can loop on a table's `|---|` separator; the adapter stops it once the
+output repeats and cuts the repeats, and the table's lines keep RapidOCR's
+text. A page OvisOCR3 still fails on keeps RapidOCR's text, with a warning.
 
 ## Combining engines: `--ocr-engine hybrid`
 
