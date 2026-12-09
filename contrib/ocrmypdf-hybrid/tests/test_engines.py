@@ -343,3 +343,9 @@ def test_ovis_stops_a_loop_and_cuts_it():
     assert ovis.looping(row * 3) and not ovis.looping(row * 2)
     rows = "\n".join(["| Knife | 1D6 | 2 | 3 | Melee |"] * 5)
     assert ovis.tidy("Weapons\n" + rows) == "Weapons\n| Knife | 1D6 | 2 | 3 | Melee |"
+    # Counting: a long run of lines going up by one, not a table of 1-20
+    count = "\n".join(str(n) for n in range(2000, 2300))
+    assert ovis.counting(count) and ovis.tidy("STRENGTH\nText.\n" + count) == "STRENGTH\nText."
+    assert ovis.tidy("STRENGTH\nText.\n" + count + "\n23") == "STRENGTH\nText."
+    table = "\n".join(str(n) for n in range(1, 21))
+    assert not ovis.counting(table) and ovis.tidy("Roll\n" + table) == "Roll\n" + table

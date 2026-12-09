@@ -43,9 +43,44 @@ def looping(ids, period: int = LOOP_PERIOD, span: int = LOOP_SPAN,
     return False
 
 
+#: Lines of the text that count up by one (2089, 2090, ...) past this many:
+#: the model counting, not reading (no page has a column that long)
+COUNT_RUN = 60
+_INT_LINE_RE = re.compile(r'^\s*\|?\s*(\d{1,6})\s*\|?\s*$')
+
+
+def _counting_from(lines: list[str]) -> int | None:
+    """Where a run of more than COUNT_RUN lines counting up by one ends the
+    lines, if one does. The last line may be a number cut off (2 of 2389)."""
+    for end in (len(lines), len(lines) - 1):
+        start = _count_run(lines[:end])
+        if start is not None:
+            return start
+    return None
+
+
+def _count_run(lines: list[str]) -> int | None:
+    i, prev = len(lines), None
+    while i > 0:
+        m = _INT_LINE_RE.match(lines[i - 1])
+        if not m or (prev is not None and int(m.group(1)) != prev - 1):
+            break
+        prev = int(m.group(1))
+        i -= 1
+    return i if len(lines) - i > COUNT_RUN else None
+
+
+def counting(text: str) -> bool:
+    return _counting_from(text.rstrip().split('\n')[-(COUNT_RUN + 2):]) is not None
+
+
 def tidy(text: str) -> str:
-    """Cut a loop's repeats off the end of the text, and drop Markdown
-    table separator rows."""
+    """Cut a loop's repeats, or a count, off the end of the text, and drop
+    Markdown table separator rows."""
+    lines = text.rstrip().split('\n')
+    start = _counting_from(lines)
+    if start is not None:
+        text = '\n'.join(lines[:start])
     m = _TAIL_LOOP_RE.search(text)
     if m and len(m.group(0).strip()) >= 40:
         text = text[:m.start()] + m.group(1)
@@ -86,6 +121,10 @@ class Adapter:
             processor_kwargs={'images_kwargs': self.pixels}).to(self.model.device)
         start = inputs['input_ids'].shape[-1]
         torch = self.torch
+        processor = self.processor
+
+        def decode(ids) -> str:
+            return processor.decode(ids, skip_special_tokens=True)
 
         class Loop(transformers.StoppingCriteria):
             def __call__(self, input_ids, scores, **kwargs):
@@ -94,8 +133,9 @@ class Adapter:
                     return torch.zeros(input_ids.shape[0], dtype=torch.bool,
                                        device=input_ids.device)
                 tail = input_ids[:, max(start, input_ids.shape[-1] - LOOP_PERIOD * LOOP_REPEATS):]
-                return torch.tensor([looping(row.tolist()) for row in tail],
-                                    device=input_ids.device)
+                return torch.tensor(
+                    [looping(row.tolist()) or counting(decode(row)) for row in tail],
+                    device=input_ids.device)
 
         with torch.inference_mode():
             ids = self.model.generate(
