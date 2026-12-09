@@ -1,9 +1,9 @@
 """ocrmypdf-hybrid: OCR books with the engines, build their images, and
 manage their servers.
 
-    ocrmypdf-hybrid ocr book.pdf                  # OvisOCR3: book-ovisocr.pdf + .txt
+    ocrmypdf-hybrid ocr book.pdf                  # OCRia-1: book-ocria.pdf + .txt
     ocrmypdf-hybrid ocr -e sarashina a.pdf b.pdf  # Japanese; model loaded once
-    ocrmypdf-hybrid build ovisocr                 # Docker images (docker/build.sh)
+    ocrmypdf-hybrid build ocria                   # Docker images (docker/build.sh)
     ocrmypdf-hybrid doctor                        # images, models, GPU
 
 ocrmypdf starts the servers it needs and stops them when it finishes. To
@@ -40,7 +40,7 @@ from ocrmypdf_hybrid.plugin import DIRECT, ENGINE, HybridOptions, _served
 
 #: The language each --ocr-engine preset reads
 LANGUAGE = {'yomitoku': 'jpn', 'ndlocr': 'jpn', 'ndlocr-lite': 'jpn', 'sarashina': 'jpn',
-            'ovisocr': 'eng'}
+            'ovisocr': 'eng', 'ocria': 'eng'}
 #: docker/ of a source checkout (an editable install), with build.sh
 DOCKER_DIR = Path(__file__).resolve().parents[2] / 'docker'
 
@@ -152,8 +152,8 @@ def main(argv=None) -> int:
     o = sub.add_parser('ocr', help="OCR PDFs with an engine, output beside each",
                        description=run_ocr.__doc__)
     o.add_argument('inputs', nargs='+', metavar='INPUT')
-    o.add_argument('-e', '--engine', default='ovisocr',
-                   help="An --ocr-engine name (ovisocr: English; sarashina, yomitoku: Japanese)")
+    o.add_argument('-e', '--engine', default='ocria',
+                   help="An --ocr-engine name (ocria, ovisocr: English; sarashina, yomitoku: Japanese)")
     o.add_argument('-l', '--language', help="ocrmypdf -l (default: the engine's)")
     o.add_argument('-o', '--output', help="Output PDF, for one input")
     o.add_argument('--no-sidecar', action='store_true', help="No .txt beside the PDF")

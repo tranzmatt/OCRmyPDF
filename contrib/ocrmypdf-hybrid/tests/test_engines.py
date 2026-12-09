@@ -349,3 +349,29 @@ def test_ovis_stops_a_loop_and_cuts_it():
     assert ovis.tidy("STRENGTH\nText.\n" + count + "\n23") == "STRENGTH\nText."
     table = "\n".join(str(n) for n in range(1, 21))
     assert not ovis.counting(table) and ovis.tidy("Roll\n" + table) == "Roll\n" + table
+
+
+def _adapter_module(name):
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(eng.__file__).parent / 'worker' / 'adapters' / f'{name}.py'
+    spec = importlib.util.spec_from_file_location(f'{name}_adapter', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_ocria_answer_becomes_plain_lines():
+    ocria = _adapter_module('ocria')
+    answer = (
+        "```markdown\n<page_header>BUBBLEGUM CRISIS <page_number>22</page_number></page_header>\n\n"
+        "## LIFEPATH\n\n**Step 1:** roll *1D10* for your <u>origin</u> &amp; style.\n\n"
+        "\\* Knife\n- Gun\n\n![photo: Priss on her motoroid]\n\n"
+        "<table><tr><th colspan=\"2\">Weapons</th></tr><tr><td>Knife</td><td>1D6</td></tr></table>\n\n"
+        "```mermaid\ngraph TD; A-->B\n```\n```"
+    )
+    assert [ln for ln in ocria.plain(answer).split('\n') if ln] == [
+        'BUBBLEGUM CRISIS 22', 'LIFEPATH', 'Step 1: roll 1D10 for your origin & style.',
+        'Knife', 'Gun', '| Weapons |', '| Knife | 1D6 |']
+    assert ocria.looping('| 2 | 3 |\n' * 60) and not ocria.looping('abc')

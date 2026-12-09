@@ -55,7 +55,7 @@ The flags each engine wants, each output beside its input, and the engine's
 model loaded once for all the inputs:
 
 ```bash
-ocrmypdf-hybrid ocr book.pdf                    # -> book-ovisocr.pdf, book-ovisocr.txt
+ocrmypdf-hybrid ocr book.pdf                    # OCRia-1 -> book-ocria.pdf, book-ocria.txt
 ocrmypdf-hybrid ocr *.pdf                       # one after another
 ocrmypdf-hybrid ocr -e sarashina vol1.pdf       # -l jpn follows the engine
 ocrmypdf-hybrid ocr -e yomitoku page.png -- --image-dpi 300   # more ocrmypdf options after --
@@ -100,6 +100,26 @@ text, and the five pages scored as above. On a dense stat table OvisOCR3
 can loop on a table's `|---|` separator; the adapter stops it once the
 output repeats and cuts the repeats, and the table's lines keep RapidOCR's
 text. A page OvisOCR3 still fails on keeps RapidOCR's text, with a warning.
+
+### `--ocr-engine ocria`
+
+The same, with OCRia-1 (LlamaIndex, 4B) reading the pages: the Q8_0 GGUF
+through llama.cpp, ~7 GB of VRAM. Its own page text scored 0.1% on the five
+pages (OvisOCR3: 0.3%). On the book's 168-page companion rulebook it took
+73 minutes (~26 s/page) with no loops and no failed pages; OvisOCR3 took
+2 h 35 min there, and four pages failed (stat tables, counting). Where the two
+differ, OCRia-1 is usually the one right (asphyxiation, ROLEPLAYING), and
+OvisOCR3 at times writes a plausible sentence of its own over a blurred one.
+Download its files first:
+
+```bash
+hf download llamaindex/OCRia-1-GGUF OCRia-1-Q8_0.gguf mmproj-OCRia-1-f16.gguf prompt.txt
+ocrmypdf-hybrid build ocria
+ocrmypdf-hybrid ocr -e ocria book.pdf           # -> book-ocria.pdf, book-ocria.txt
+```
+
+Its licence allows personal use, research and companies under $2M a year;
+not a product competing with LlamaParse.
 
 ## Combining engines: `--ocr-engine hybrid`
 
@@ -151,6 +171,7 @@ Logs are in `~/.cache/ocrmypdf-hybrid/logs/`.
 | `lightonocr-3` | Docker `lightonocr` | lines, page_text | LightOnOCR-3-4B; ~9 GB. Re-reader: 14 of 15 page05 lines right, read whole (not folded). Best on an English test scan (0.3% character errors). |
 | `paddleocr-vl` | Docker `paddleocr-vl` | lines, page_text | PaddleOCR-VL-1.6; ~2 GB. 0.5% character errors on the English test scan. |
 | `ovisocr` | Docker `ovisocr` | page_text | OvisOCR3 (0.85B). 0.3% character errors on the English test scan, ~25 s/page. |
+| `ocria` | Docker `ocria` | page_text | OCRia-1 (4B, Q8_0 GGUF through llama.cpp; ~7 GB). 0.1% character errors on the English test scan, ~25 s/page; no loops on the four Rulebook pages where OvisOCR3 looped. Personal and small-company use only (OCRia-1 licence). |
 | `mineru-pro` | Docker `mineru` | page_text | MinerU2.5-Pro (1.2B), layout then blocks. 0.5% on the English test scan. |
 | `teleocr` | Docker `teleocr` | page_text | TeleOCR (1.4B), layout then blocks. |
 
@@ -203,6 +224,7 @@ only its own packages:
 | `lightonocr`, `paddleocr-vl`, `ovisocr` | nothing: transformers 5 has the models built in; the tag only names the engine's image | `tf5` |
 | `mineru` | MinerU's client (`mineru_vl_utils`) | `tf4` |
 | `teleocr` | nothing: the model's own code needs only transformers 4.57 | `tf4` |
+| `ocria` | Pillow, for the worker server; the adapter starts llama-server beside it | `ghcr.io/ggml-org/llama.cpp:server-cuda` (build 13043 or later: older builds can't load the GGUF) |
 
 One torch serves every engine. OvisOCR3 reads a page 2.4x faster on torch
 2.15 than on 2.9.1 (CUDA 12.8); YomiToku and Sarashina give the same text on

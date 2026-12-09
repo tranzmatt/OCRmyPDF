@@ -16,6 +16,7 @@
 #     tf4 (transformers 4.57): sarashina, mineru, teleocr
 #     tf5 (transformers 5.24): lightonocr, paddleocr-vl, ovisocr
 #     yomitoku
+#   llama.cpp server-cuda (its own image): ocria
 #
 # Set UID/GID if yours are not 1000 (the containers run as you, so files
 # they write in the Hugging Face cache are yours), HF_HOME if the cache is
@@ -133,3 +134,13 @@ services:
     container_name: ocrmypdf-hybrid-ovisocr
     profiles: [ovisocr]
     command: [--adapter, ovis, --port, "8742", --host, 127.0.0.1]
+
+  # OCRia-1: llama.cpp's server image plus Pillow; the adapter starts
+  # llama-server inside (on 18743) with the Q8_0 GGUF from the cache
+  ocria:
+    <<: *engine
+    image: ocrmypdf-hybrid/ocria
+    build: {context: ./ocria}
+    container_name: ocrmypdf-hybrid-ocria
+    profiles: [ocria]
+    command: [--adapter, ocria, --port, "8743", --host, 127.0.0.1]

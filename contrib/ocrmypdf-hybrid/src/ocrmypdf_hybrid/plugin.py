@@ -34,6 +34,8 @@ DIRECT: dict[str, dict] = {
     # English scan): RapidOCR places the lines, each takes its text from
     # OvisOCR3's page, with the spaces between words
     'ovisocr': {'detector': 'rapidocr', 'backend': 'none', 'text_from': 'ovisocr'},
+    # OCRia-1 (4B, llama.cpp) the same way
+    'ocria': {'detector': 'rapidocr', 'backend': 'none', 'text_from': 'ocria'},
 }
 
 

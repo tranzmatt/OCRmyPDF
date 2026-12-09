@@ -138,6 +138,8 @@ BUILTIN: dict[str, Engine] = {
                docker='ocrmypdf-hybrid/mineru', docker_args=_AS_USER),
         Engine('ovisocr', 'ovis', 8742, env='tategaki-ocr',
                docker='ocrmypdf-hybrid/ovisocr', docker_args=_AS_USER),
+        # OCRia-1, Q8_0 GGUF through llama-server: no conda env, image only
+        Engine('ocria', 'ocria', 8743, docker='ocrmypdf-hybrid/ocria', docker_args=_AS_USER),
         Engine('teleocr', 'teleocr', 8740, env='nihongo-ocr-mineru',
                docker='ocrmypdf-hybrid/teleocr', docker_args=_AS_USER),
         # Full NDLOCR v2, image built from ndl-lab/ndlocr_cli as tategaki-ocr does
